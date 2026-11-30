@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openwrt-qa-harness"
+version = "0.1.0"
+description = "Read-only smoke checks and traffic sampling for OpenWrt routers"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [{ name = "reirenova" }]
+dependencies = []
+
+[project.scripts]
+openwrt-qa = "openwrt_qa_harness.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["openwrt_qa_harness*"]

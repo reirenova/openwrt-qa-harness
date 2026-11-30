@@ -1,0 +1,12 @@
+# Copy this file to router.local.toml and adapt it to a lab device you own.
+# Keep credentials and private device details out of this file.
+
+[device]
+ssh_alias = "openwrt-lab"
+connect_timeout_seconds = 8
+
+[checks]
+required_processes = ["example-service"]
+required_interfaces = ["br-lan", "wan"]
+ping_targets = []
+log_terms = ["error", "failed", "timeout"]
