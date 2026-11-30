@@ -64,6 +64,13 @@ See [`examples/router.toml`](examples/router.toml). The sample uses a placeholde
 - Traffic counters show bytes observed by the selected interfaces; they do not prove application-level connectivity or test correctness.
 - `logread` support varies by firmware. Missing log support is reported as a warning.
 
+## Reusable QA templates
+
+- [`docs/firmware-release-checklist.md`](docs/firmware-release-checklist.md) is a generic starting point for firmware release checks, from artifact identity through recovery and release decision.
+- [`templates/test-run-record.md`](templates/test-run-record.md) is a fillable record for a local test run.
+
+Both templates were written for this public project. They are intentionally generic and contain no internal work test cases or device details.
+
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
