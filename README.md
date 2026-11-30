@@ -2,7 +2,7 @@
 
 A small, read-only command-line helper for repeatable checks on an OpenWrt router over SSH. It creates a concise Markdown smoke-check report and can sample network interface byte counters to CSV while you run a manual scenario.
 
-This is an independently written personal project. It contains no firmware source, work scripts, company configuration, device addresses, logs, or copied test cases.
+I defined the generic read-only QA use case and used AI to build this personal project from scratch. It contains no firmware source, work scripts, company configuration, device addresses, logs, or copied test cases.
 
 ## What it does
 
