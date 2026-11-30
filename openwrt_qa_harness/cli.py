@@ -201,7 +201,7 @@ def _markdown_report(checks: list[Check]) -> str:
 def run_check(config: Config) -> tuple[str, int]:
     script, descriptions, log_keys = _build_check_script(config)
     try:
-        result = _ssh(config, script, timeout=max(20, config.timeout + 12))
+        result = _ssh(config, script, timeout=max(20, config.timeout + 12 + 3 * len(config.ping_targets)))
     except FileNotFoundError:
         checks = [Check("SSH connection", "FAIL", "OpenSSH client not found")]
         return _markdown_report(checks), 1
@@ -245,19 +245,33 @@ def run_check(config: Config) -> tuple[str, int]:
     return report, 1 if any(check.status == "FAIL" for check in checks) else 0
 
 
-def _read_counters(config: Config, interface: str) -> tuple[int, int]:
-    base = f"/sys/class/net/{interface}/statistics"
-    remote = (
-        f"cat {shlex.quote(base + '/rx_bytes')} && "
-        f"cat {shlex.quote(base + '/tx_bytes')}"
-    )
+def _read_counters(config: Config) -> dict[str, tuple[int, int]]:
+    lines = ["set -e"]
+    labels = [f"interface_{index}" for index, _ in enumerate(config.interfaces, start=1)]
+    for label, interface in zip(labels, config.interfaces):
+        base = f"/sys/class/net/{interface}/statistics"
+        lines.extend(
+            [
+                f"rx=$(cat {shlex.quote(base + '/rx_bytes')})",
+                f"tx=$(cat {shlex.quote(base + '/tx_bytes')})",
+                f"printf '%s\\t%s\\t%s\\n' {label} \"$rx\" \"$tx\"",
+            ]
+        )
+    remote = "sh -c " + shlex.quote("\n".join(lines))
     result = _ssh(config, remote, timeout=config.timeout + 5)
     if result.returncode != 0:
         raise RuntimeError("Could not read interface counters")
-    values = result.stdout.splitlines()
-    if len(values) < 2 or not all(value.strip().isdigit() for value in values[:2]):
-        raise RuntimeError("Router returned invalid interface counters")
-    return int(values[0].strip()), int(values[1].strip())
+    counters: dict[str, tuple[int, int]] = {}
+    for line in result.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 3 or parts[0] not in labels:
+            raise RuntimeError("Router returned invalid interface counters")
+        if not parts[1].isdigit() or not parts[2].isdigit():
+            raise RuntimeError("Router returned invalid interface counters")
+        counters[parts[0]] = (int(parts[1]), int(parts[2]))
+    if set(counters) != set(labels):
+        raise RuntimeError("Router returned incomplete interface counters")
+    return counters
 
 
 def run_watch(config: Config, duration: int, interval: int, output: Path, force: bool) -> int:
@@ -271,7 +285,6 @@ def run_watch(config: Config, duration: int, interval: int, output: Path, force:
     output.parent.mkdir(parents=True, exist_ok=True)
     start = time.monotonic()
     previous: dict[str, tuple[int, int]] = {}
-    labels = {interface: f"interface_{index}" for index, interface in enumerate(config.interfaces, start=1)}
     fieldnames = [
         "timestamp_utc",
         "elapsed_seconds",
@@ -292,15 +305,16 @@ def run_watch(config: Config, duration: int, interval: int, output: Path, force:
                 if elapsed > duration:
                     break
                 timestamp = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-                for interface in config.interfaces:
-                    rx, tx = _read_counters(config, interface)
-                    old = previous.get(interface)
+                counters = _read_counters(config)
+                for label in counters:
+                    rx, tx = counters[label]
+                    old = previous.get(label)
                     reset = bool(old and (rx < old[0] or tx < old[1]))
                     writer.writerow(
                         {
                             "timestamp_utc": timestamp,
                             "elapsed_seconds": f"{elapsed:.1f}",
-                            "interface": labels[interface],
+                            "interface": label,
                             "rx_total_bytes": rx,
                             "tx_total_bytes": tx,
                             "rx_delta_bytes": "" if old is None or reset else rx - old[0],
@@ -308,7 +322,7 @@ def run_watch(config: Config, duration: int, interval: int, output: Path, force:
                             "counter_reset": "true" if reset else "false",
                         }
                     )
-                    previous[interface] = (rx, tx)
+                    previous[label] = (rx, tx)
                 handle.flush()
                 remaining = duration - (time.monotonic() - start)
                 if remaining <= 0:
